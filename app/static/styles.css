@@ -1657,8 +1657,6 @@ body.is-full { overflow: hidden; }
 }
 .foot-mark { font-family: var(--display); font-size: 20px; color: var(--accent-2); letter-spacing: -1px; }
 .foot-mark span { color: var(--red); }
-.foot-credit { max-width: 1180px; margin: 10px auto 0; font-size: 10.5px; line-height: 1.6; color: var(--foot-muted); }
-.foot-credit a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 
 /* ---------- 重命名弹窗 ---------- */
 .modal {
