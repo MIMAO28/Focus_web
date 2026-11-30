@@ -2082,6 +2082,7 @@ const SOUND_KEYS = {
 };
 
 const soundAudios = {};
+const soundLoading = new Set(); // 正在缓冲的音源，界面上显示为「…」
 let soundBuilt = false;
 let soundSaveTimer = null;
 let soundLastRunning = false;
@@ -2207,11 +2208,28 @@ function ensureSoundAudio(id) {
   audio.preload = "none";
   audio.volume = 0;
   audio.addEventListener("play", syncSoundUI);
-  audio.addEventListener("pause", syncSoundUI);
+  audio.addEventListener("pause", () => {
+    soundLoading.delete(id);
+    syncSoundUI();
+  });
   audio.addEventListener("playing", () => {
     soundBlockedWarned = false;
+    soundLoading.delete(id);
+    syncSoundUI();
   });
-  audio.addEventListener("error", () => toast(`「${sound.name}」加载失败，请检查网络`));
+  audio.addEventListener("waiting", () => {
+    soundLoading.add(id);
+    syncSoundUI();
+  });
+  audio.addEventListener("canplay", () => {
+    soundLoading.delete(id);
+    syncSoundUI();
+  });
+  audio.addEventListener("error", () => {
+    soundLoading.delete(id);
+    syncSoundUI();
+    toast(`「${sound.name}」加载失败，请检查网络`);
+  });
   soundAudios[id] = audio;
   return audio;
 }
@@ -2219,17 +2237,28 @@ function ensureSoundAudio(id) {
 function playSound(id, options = {}) {
   const audio = ensureSoundAudio(id);
   if (!audio) return;
+  // 总音量为 0 时播放会完全无声，这里自动恢复到 70% 并提示，避免「点了没反应」
+  if (soundState.master <= 0) {
+    soundState.master = 70;
+    scheduleSoundSave();
+    toast("总音量为 0，已恢复到 70%");
+  }
+  if (!soundState.mix[id]) soundState.mix[id] = 40;
   const target = soundTargetVolume(id);
   if (target <= 0) return;
   if (audio.paused) {
     audio.volume = 0;
+    soundLoading.add(id);
+    syncSoundUI();
     const started = audio.play();
     if (started && typeof started.catch === "function") {
       started.catch(() => {
+        soundLoading.delete(id);
+        syncSoundUI();
         clearSoundFade(audio);
         if (!soundBlockedWarned) {
           soundBlockedWarned = true;
-          toast("浏览器拦截了自动播放，点一下播放按钮再试");
+          toast("浏览器拦截了播放，请再点一次播放按钮");
         }
       });
     }
@@ -2242,6 +2271,7 @@ function playSound(id, options = {}) {
 function pauseSound(id, options = {}) {
   const audio = soundAudios[id];
   if (!audio) return;
+  soundLoading.delete(id);
   if (audio.paused) {
     audio.volume = 0;
     syncSoundUI();
@@ -2439,10 +2469,12 @@ function syncSoundUI() {
   document.querySelectorAll(".sound-row").forEach((row) => {
     const id = row.dataset.id;
     const playing = soundIsPlaying(id);
+    const loading = soundLoading.has(id);
     const toggle = row.querySelector(".sound-toggle");
     if (toggle) {
-      toggle.classList.toggle("playing", playing);
-      toggle.textContent = playing ? "❚❚" : "▶";
+      toggle.classList.toggle("playing", playing && !loading);
+      toggle.classList.toggle("loading", loading);
+      toggle.textContent = loading ? "…" : playing ? "❚❚" : "▶";
       toggle.setAttribute("aria-pressed", playing ? "true" : "false");
     }
     const range = row.querySelector('input[type="range"]');
